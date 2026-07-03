@@ -1,0 +1,11 @@
+.env
+
+__pycache__/
+*.pyc
+
+logs/
+chat_memory/
+exports/
+incident_logs/
+
+.vscode/
