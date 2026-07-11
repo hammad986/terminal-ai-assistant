@@ -98,4 +98,4 @@ A: Logs are located in `logs/app.log` and automatically rotate at 1MB.
 MIT License.
 
 ## 🤝 Credits
-Developed by Sentinel AI. Powered by FastAPI and OpenRouter.
+Developed by Muhammed Hammad S. Powered by FastAPI and OpenRouter.
