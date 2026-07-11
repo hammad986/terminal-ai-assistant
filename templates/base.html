@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Sentinel AI{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  {% block head %}{% endblock %}
+</head>
+<body>
+
+<div class="app-shell">
+
+  {% if user %}
+  <!-- ── Sidebar ──────────────────────────────── -->
+  <aside class="sidebar" aria-label="Navigation">
+    <div class="sidebar-brand">Terminal&nbsp;AI</div>
+    <nav>
+      <a href="/chat" class="nav-btn">
+        <span class="nav-icon">✦</span> New Chat
+      </a>
+      <button class="nav-btn" id="open-history-btn" type="button">
+        <span class="nav-icon">◷</span> Chat History
+      </button>
+      <button class="nav-btn" id="open-stats-btn" type="button">
+        <span class="nav-icon">◈</span> Database Stats
+      </button>
+      <a href="/incidents" class="nav-btn">
+        <span class="nav-icon">⚑</span> Crisis Logs
+      </a>
+    </nav>
+  </aside>
+  {% endif %}
+
+  <!-- ── Main column ─────────────────────────── -->
+  <div class="main-col">
+
+    <!-- Sticky header -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <span class="top-bar-title">Sentinel AI</span>
+        {% if session_id %}
+        <span class="session-chip" title="Current session ID">{{ session_id }}</span>
+        {% endif %}
+      </div>
+      <div class="top-bar-right">
+        {% if user %}
+        <span class="username-label">{{ user }}</span>
+        <a href="/logout" class="logout-btn">Logout</a>
+        {% else %}
+        <a href="/login" class="logout-btn">Login</a>
+        <a href="/register" class="logout-btn">Register</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- Page body -->
+    <div class="page-content">
+      {% block content %}{% endblock %}
+    </div>
+
+  </div><!-- /.main-col -->
+
+</div><!-- /.app-shell -->
+
+<!-- ══════════════════════════════════════════
+     MODALS  (only rendered when logged in)
+══════════════════════════════════════════ -->
+{% if user %}
+
+<!-- History modal -->
+<div id="history-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-title">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="history-title">Chat History</h2>
+      <button class="modal-close" id="close-history-btn" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="history-body">
+      <p class="empty-state">Loading…</p>
+    </div>
+  </div>
+</div>
+
+<!-- Stats modal -->
+<div id="stats-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="stats-title">Database Stats</h2>
+      <button class="modal-close" id="close-stats-btn" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="stats-body">
+      <p class="empty-state">Loading…</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Modal helpers ──────────────────────────────────────────────
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// Close when clicking backdrop
+['history-modal', 'stats-modal'].forEach(function(id) {
+  var el = document.getElementById(id);
+  el.addEventListener('click', function(e) {
+    if (e.target === el) closeModal(id);
+  });
+});
+
+document.getElementById('close-history-btn').addEventListener('click', function() {
+  closeModal('history-modal');
+});
+document.getElementById('close-stats-btn').addEventListener('click', function() {
+  closeModal('stats-modal');
+});
+
+// ─── History ────────────────────────────────────────────────────
+document.getElementById('open-history-btn').addEventListener('click', function() {
+  openModal('history-modal');
+  loadHistory();
+});
+
+async function loadHistory() {
+  var body = document.getElementById('history-body');
+  body.innerHTML = '<p class="empty-state">Loading…</p>';
+  try {
+    var res = await fetch('/api/v1/sessions', { credentials: 'include' });
+    if (!res.ok) { body.innerHTML = '<p class="empty-state">Could not load history.</p>'; return; }
+    var data = await res.json();
+    var sessions = data.sessions || [];
+    if (sessions.length === 0) {
+      body.innerHTML = '<p class="empty-state">No conversations yet.</p>';
+      return;
+    }
+    body.innerHTML = sessions.map(function(s) {
+      var date = new Date(s.last_accessed_at).toLocaleString();
+      return '<div class="history-item">' +
+        '<div class="history-title">' + (s.title || 'Untitled Session') + '</div>' +
+        '<div class="history-meta">' + s.session_id + ' &middot; ' + s.message_count + ' msgs &middot; ' + date + '</div>' +
+        '<div class="history-actions">' +
+        '<button class="btn-sm" onclick="gotoSession(\'' + s.session_id + '\')">Open</button>' +
+        '<button class="btn-sm danger" onclick="deleteSession(\'' + s.session_id + '\')">Delete</button>' +
+        '</div></div>';
+    }).join('');
+  } catch(e) {
+    body.innerHTML = '<p class="empty-state">Error loading history.</p>';
+  }
+}
+
+function gotoSession(id) {
+  closeModal('history-modal');
+  window.location.href = '/chat?session_id=' + id;
+}
+
+async function deleteSession(id) {
+  if (!confirm('Delete this conversation?')) return;
+  var res = await fetch('/api/v1/sessions/' + id, { method: 'DELETE', credentials: 'include' });
+  if (res.ok) {
+    loadHistory();
+    if (window.location.search.includes(id)) window.location.href = '/chat';
+  }
+}
+
+// ─── Stats ──────────────────────────────────────────────────────
+document.getElementById('open-stats-btn').addEventListener('click', function() {
+  openModal('stats-modal');
+  loadStats();
+});
+
+async function loadStats() {
+  var body = document.getElementById('stats-body');
+  body.innerHTML = '<p class="empty-state">Loading…</p>';
+  try {
+    var res = await fetch('/api/v1/stats', { credentials: 'include' });
+    if (!res.ok) { body.innerHTML = '<p class="empty-state">Could not load stats.</p>'; return; }
+    var d = await res.json();
+    body.innerHTML =
+      '<ul class="stats-list">' +
+      '<li><strong>Sessions</strong><span>' + d.total_sessions + '</span></li>' +
+      '<li><strong>Messages</strong><span>' + d.total_messages + '</span></li>' +
+      '<li><strong>Incidents</strong><span>' + d.total_incidents + '</span></li>' +
+      '<li><strong>Database Size</strong><span>' + d.db_size + '</span></li>' +
+      '</ul>';
+  } catch(e) {
+    body.innerHTML = '<p class="empty-state">Error loading stats.</p>';
+  }
+}
+</script>
+
+{% endif %}
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

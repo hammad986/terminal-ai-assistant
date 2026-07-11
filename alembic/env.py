@@ -1,0 +1,97 @@
+"""
+alembic/env.py
+
+Alembic migration environment configuration.
+
+Key decisions:
+  - DATABASE_URL is loaded from .env via config.py (single source of truth).
+  - SQLModel.metadata is used so all our models are auto-detected.
+  - Only offline mode is configured — SQLite doesn't need async or pooling.
+
+How to create a new migration after changing models:
+    python -m alembic revision --autogenerate -m "describe_your_change"
+
+How to apply pending migrations:
+    python -m alembic upgrade head
+
+How to roll back one migration:
+    python -m alembic downgrade -1
+"""
+
+import sys
+import os
+from logging.config import fileConfig
+
+from sqlalchemy import engine_from_config, pool
+from sqlmodel import SQLModel
+
+from alembic import context
+
+# ---------------------------------------------------------------------------
+# Add project root to sys.path so we can import our modules
+# ---------------------------------------------------------------------------
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# ---------------------------------------------------------------------------
+# Load project config (reads DATABASE_URL from .env)
+# ---------------------------------------------------------------------------
+from config import DATABASE_URL  # noqa: E402
+
+# Import all models so their metadata is registered before autogenerate runs
+import database.models  # noqa: F401, E402
+
+# ---------------------------------------------------------------------------
+# Alembic Config object (gives access to values in alembic.ini)
+# ---------------------------------------------------------------------------
+config = context.config
+
+# Override sqlalchemy.url with value from our .env file
+config.set_main_option("sqlalchemy.url", DATABASE_URL)
+
+# Set up Python logging from alembic.ini
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+# Use SQLModel's metadata so all SQLModel table definitions are tracked
+target_metadata = SQLModel.metadata
+
+
+# ---------------------------------------------------------------------------
+# Offline mode (generates SQL without connecting to DB)
+# ---------------------------------------------------------------------------
+def run_migrations_offline() -> None:
+    """Run migrations in 'offline' mode."""
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+# ---------------------------------------------------------------------------
+# Online mode (connects to DB and runs migrations directly)
+# ---------------------------------------------------------------------------
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode."""
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()

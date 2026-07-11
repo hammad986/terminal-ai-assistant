@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Crisis Logs — Sentinel AI{% endblock %}
+
+{% block content %}
+<div class="incidents-page">
+  <h1>Crisis Logs</h1>
+  <p class="page-subtitle">
+    Messages flagged as LOW_RISK, MEDIUM_RISK, or HIGH_RISK are automatically logged here.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Session</th>
+          <th>Timestamp</th>
+          <th>Risk</th>
+          <th>Confidence</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for incident in incidents %}
+        <tr>
+          <td>{{ incident.id }}</td>
+          <td>
+            <a href="/chat?session_id={{ incident.name }}" title="{{ incident.name }}">
+              {{ incident.name[:8] }}&hellip;
+            </a>
+          </td>
+          <td>{{ incident.timestamp.strftime("%Y-%m-%d %H:%M") }}</td>
+          <td>
+            {% if incident.category == "LOW_RISK" %}
+              <span class="badge badge-low">Low</span>
+            {% elif incident.category == "MEDIUM_RISK" %}
+              <span class="badge badge-medium">Medium</span>
+            {% elif incident.category == "HIGH_RISK" %}
+              <span class="badge badge-high">High</span>
+            {% elif incident.category == "CRITICAL" %}
+              <span class="badge badge-critical">Critical</span>
+            {% else %}
+              <span class="badge badge-safe">{{ incident.category }}</span>
+            {% endif %}
+          </td>
+          <td>{{ "%.0f"|format(incident.confidence * 100) }}%</td>
+          <td class="msg-preview" title="{{ incident.message }}">{{ incident.message }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" style="text-align:center; color:#9ca3af; padding:32px;">
+            No crisis incidents detected.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

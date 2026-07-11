@@ -4,21 +4,17 @@ from datetime import datetime
 from memory import get_conversation
 
 
-EXPORT_DIR = "exports"
+from pathlib import Path
 
-os.makedirs(
-    EXPORT_DIR,
-    exist_ok=True
-)
+BASE_DIR = Path(__file__).resolve().parent
+EXPORT_DIR = BASE_DIR / "exports"
+
+EXPORT_DIR.mkdir(exist_ok=True, parents=True)
 
 
 def _filename(extension):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    return os.path.join(
-        EXPORT_DIR,
-        f"conversation_{timestamp}.{extension}"
-    )
+    return str(EXPORT_DIR / f"conversation_{timestamp}.{extension}")
 
 
 def export_to_json():

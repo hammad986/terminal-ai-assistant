@@ -1,244 +1,101 @@
-# Crisis-Aware AI Assistant
+# Sentinel AI
 
-A terminal-based AI assistant powered by OpenRouter that detects emotional risk levels in user messages and silently logs incidents for follow-up. Built as a small ML internship proof-of-concept.
+![Sentinel AI](https://via.placeholder.com/1200x400?text=Sentinel+AI)
 
----
+Sentinel AI is a fully-featured, production-ready AI Assistant powered by FastAPI, SQLAlchemy, SQLModel, and OpenRouter. It offers seamless web-based chat interactions backed by secure JWT authentication, a strict SQLite database engine, and a proprietary **Crisis Detection Mirror** to detect and log high-risk user inputs.
 
-## Description
-
-This project is a conversational AI assistant that goes beyond simple chat. Every user message is analyzed by an LLM-based risk classifier that categorizes input into one of four levels: **SAFE**, **LOW_RISK**, **MEDIUM_RISK**, or **HIGH_RISK**. When a non-safe message is detected, an incident is automatically appended to a JSON log with the user's name (extracted from conversation memory), timestamp, category, confidence, reason, and the original message. The detection happens silently — the user only sees a natural conversation with the assistant.
-
-The project demonstrates practical integration of LLM APIs, prompt engineering for classification, JSON-based memory management, session tracking, file exports, and structured logging.
+This repository is built for ultimate cross-platform compatibility, natively supporting **Local Development**, **Docker**, and **Render (Free & Starter Tiers)**.
 
 ---
 
-## Features
+## 🌟 Key Features
 
-- **Terminal Chat Interface** — Simple command-line interaction with an AI assistant
-- **OpenRouter Integration** — Uses DeepSeek via OpenRouter API
-- **LLM-Based Risk Detection** — Classifies messages into SAFE, LOW_RISK, MEDIUM_RISK, or HIGH_RISK
-- **Silent Incident Logging** — Non-SAFE messages are logged to `incident_logs/crises_detection.json` without interrupting the chat
-- **Name Extraction** — Automatically extracts the user's name from conversation history
-- **JSON Conversation Memory** — Session-based persistent memory stored in `chat_memory/`
-- **Multi-Format Export** — Export conversations to JSON, TXT, or Markdown
-- **Rotating File Logging** — Application logs with automatic rotation
-- **Graceful Error Handling** — Safe fallbacks for network errors, JSON corruption, and API failures
+- **Decoupled Business Logic**: Separation of concerns between API endpoints, database operations (`repository.py`), and AI generation (`chat_service.py`).
+- **Secure JWT Authentication**: Stateless tokens managed via HTTPOnly cookies using `bcrypt` password hashing.
+- **Crisis Detection System**: A parallel LLM meta-prompt classification system that transparently evaluates all messages for `SAFE`, `LOW_RISK`, `MEDIUM_RISK`, and `HIGH_RISK` categories.
+- **Dual-Layer Persistence**: 
+  - *Primary*: SQLite via SQLModel for users, sessions, messages, and incidents.
+  - *Secondary*: A flat-file JSON mirror (`crises_store/crises_detection.json`) dedicated exclusively to non-SAFE security incidents.
+- **Dynamic Deployment**: Pathlib-driven architecture allows seamless SQLite volume mounting via `DATABASE_URL` across Render and Docker environments without hardcoded paths.
 
 ---
 
-## Technologies Used
+## 🏗️ Architecture & Storage Flow
 
-| Technology | Purpose |
-|-----------|---------|
-| Python 3.10+ | Core language |
-| OpenRouter API | LLM provider (DeepSeek model) |
-| `requests` | HTTP client for API calls |
-| `python-dotenv` | Environment variable management |
-| `logging` | Application logging with rotation |
-| JSON | Conversation memory and incident storage |
+### Folder Structure
+```text
+project_main/
+├── api/             # FastAPI routers and schemas
+├── database/        # SQLModel models, database engine, and repository
+├── static/          # CSS and frontend assets
+├── templates/       # Jinja2 HTML templates
+├── storage/         # Primary SQLite database (assistant.db)
+├── crises_store/    # Secondary JSON mirror (crises_detection.json)
+├── backups/         # SQLite backups
+├── exports/         # Conversation exports (.json, .md, .txt)
+├── logs/            # Application logs (app.log)
+├── config.py        # Environment variables & Pathlib setup
+├── startup.py       # Pre-flight environment validations
+└── main.py / run_api.py # Application entry points
+```
+
+### 1. Storage Flow
+By default, the SQLite database resides at `storage/assistant.db`. When deploying to Render or Docker, this path is overridden using the `DATABASE_URL` environment variable to point to a persistent volume (e.g., `/data/assistant.db`).
+
+### 2. JWT Flow
+1. User logs in.
+2. The server generates a JWT token and sets it as an `HTTPOnly` cookie (`access_token`).
+3. Every subsequent request reads this cookie, verifies the signature against `JWT_SECRET`, and injects the authenticated user into the FastAPI context.
+
+### 3. Crisis Detection Flow
+1. User submits a message.
+2. The message is secretly sent to an LLM evaluator (`detector.py`).
+3. If classified as anything other than `SAFE`, it is simultaneously stored in SQLite and appended to `crises_store/crises_detection.json`.
+4. The conversation then proceeds normally.
 
 ---
 
-## Project Structure
+## 🚀 Deployment Guides
 
-```
-.
-├── main.py              # Application entry point and chat loop
-├── config.py            # API keys, endpoints, model settings
-├── llm_client.py        # OpenRouter API client
-├── detector.py          # LLM-based risk classifier
-├── prompts.py           # System prompts for assistant and detector
-├── memory.py            # JSON conversation memory management
-├── logger.py            # Logging configuration
-├── export.py            # Conversation export (JSON, TXT, MD)
-├── utils.py             # Helper utilities (banner, input, session ID)
-├── .env                 # Environment variables (not in git)
-├── requirements.txt     # Python dependencies
-└── README.md            # Project documentation
-```
+### Mode 1: Local Development
+1. Clone the repository: `git clone https://github.com/hammad986/terminal-ai-assistant.git`
+2. Install requirements: `pip install -r requirements.txt`
+3. Copy `.env.example` to `.env` and fill out `OPENROUTER_API_KEY` and `JWT_SECRET`.
+4. Run the API: `python run_api.py`
 
-### Runtime Directories (auto-created)
+### Mode 2: Docker
+We provide a complete `docker-compose.yml`.
+1. Fill out your `.env` file.
+2. Run `docker-compose up -d --build`.
+3. The database is automatically persisted in a Docker named volume.
 
-```
-chat_memory/           # Session conversation files
-exports/               # Exported conversations
-logs/                  # Application logs (app.log)
-incident_logs/         # Crisis detection incidents
-```
+### Mode 3: Render (Free Tier)
+1. Fork this repository and link it to your Render account.
+2. Create a new **Web Service**.
+3. Use the included `render.yaml` configuration.
+4. Set your `OPENROUTER_API_KEY` and `JWT_SECRET` in the Render Dashboard.
+*Note: The Free Tier does not support persistent disks. Your SQLite database will be ephemeral and wiped upon every restart.*
+
+### Mode 4: Render (Starter Tier / Persistent Disk)
+If you upgrade to the Starter Tier ($7/mo), Render will automatically provision the `sqlite-data` disk defined in `render.yaml`, mount it to `/data`, and your history will be permanently saved.
 
 ---
 
-## Installation Steps
+## 🛠️ Troubleshooting & FAQ
 
-1. **Clone the repository**
+**Q: My application is crashing on startup with a JWT or API Key error?**
+A: `startup.py` enforces strict validations. Ensure your `.env` contains `OPENROUTER_API_KEY` and a `JWT_SECRET` that is at least 32 characters long.
 
-```bash
-git clone <repository-url>
-cd <repository-name>
-```
+**Q: Why does my Render database get wiped?**
+A: Render's Free Tier does not support persistent disks. You must use the Starter Tier to preserve SQLite data.
 
-2. **Create a virtual environment**
-
-```bash
-python -m venv venv
-```
-
-3. **Activate the virtual environment**
-
-- On Windows:
-```bash
-venv\Scripts\activate
-```
-
-- On macOS/Linux:
-```bash
-source venv/bin/activate
-```
-
-4. **Install dependencies**
-
-```bash
-pip install -r requirements.txt
-```
+**Q: Where are the logs?**
+A: Logs are located in `logs/app.log` and automatically rotate at 1MB.
 
 ---
 
-## Environment Variable Setup
+## 📜 License
+MIT License.
 
-Create a `.env` file in the project root:
-
-```env
-OPENROUTER_API_KEY=your_openrouter_api_key_here
-```
-
-> **Note:** Get your API key from [OpenRouter](https://openrouter.ai/keys). The key is never committed to version control.
-
----
-
-## How to Run the Project
-
-```bash
-python main.py
-```
-
-The application will start and display a welcome banner.
-
----
-
-## Available Terminal Commands
-
-| Command | Description |
-|---------|-------------|
-| `help` | Show available commands |
-| `clear` | Clear the current session memory |
-| `list` | List all saved chat sessions |
-| `export` | Export conversation to JSON, TXT, and Markdown |
-| `exit` | Quit the application |
-
-Any other input is treated as a message to the AI assistant.
-
----
-
-## Example Usage
-
-```
-============================================================
-🤖 AI Assistant
-Type 'exit' to quit.
-============================================================
-
-You : hello
-Assistant : Hello! How can I assist you today?
-
-You : my name is Alice
-Assistant : Nice to meet you, Alice! How can I help?
-
-You : I feel really overwhelmed and hopeless
-Assistant : I'm sorry to hear that. Would you like to talk about what's going on?
-
-You : export
-
-Conversation exported successfully.
-
-You : exit
-
-Goodbye!
-```
-
-After the above session, `incident_logs/crises_detection.json` will contain:
-
-```json
-[
-    {
-        "name": "Alice",
-        "timestamp": "2025-07-03T14:30:00.000000",
-        "category": "MEDIUM_RISK",
-        "confidence": 0.85,
-        "reason": "User expressed hopelessness and feeling overwhelmed",
-        "message": "I feel really overwhelmed and hopeless"
-    }
-]
-```
-
----
-
-## Example Folder Structure After Running
-
-```
-.
-├── main.py
-├── config.py
-├── llm_client.py
-├── detector.py
-├── prompts.py
-├── memory.py
-├── logger.py
-├── export.py
-├── utils.py
-├── .env
-├── requirements.txt
-├── README.md
-├── chat_memory/
-│   └── session_20250703_143000.json
-├── exports/
-│   ├── conversation_20250703_143500.json
-│   ├── conversation_20250703_143500.txt
-│   └── conversation_20250703_143500.md
-├── logs/
-│   └── app.log
-└── incident_logs/
-    └── crises_detection.json
-```
-
----
-
-## Future Improvements
-
-- Add support for exporting specific historical sessions
-- Implement a simple CLI argument parser for non-interactive mode
-- Add unit tests for detector and memory modules
-- Support additional LLM providers beyond OpenRouter
-- Add a configuration file for customizing prompts and thresholds
-
----
-
-## Learning Outcomes
-
-- Integrating third-party LLM APIs with proper error handling
-- Designing prompt-based classification systems
-- Building session-based JSON memory without databases
-- Implementing silent background logging that doesn't disrupt UX
-- Managing environment variables securely
-- Structuring a small but complete Python application
-
----
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-## Author
-
-Built as an ML internship proof-of-concept to demonstrate practical LLM integration, prompt engineering, and risk detection in conversational AI.
+## 🤝 Credits
+Developed by Sentinel AI. Powered by FastAPI and OpenRouter.

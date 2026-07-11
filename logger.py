@@ -8,9 +8,10 @@ import logging
 import os
 from logging.handlers import RotatingFileHandler
 
-# Logs folder
-LOG_DIR = "logs"
-os.makedirs(LOG_DIR, exist_ok=True)
+from pathlib import Path
+BASE_DIR = Path(__file__).resolve().parent
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True, parents=True)
 
 # Logger
 logger = logging.getLogger("AI_Assistant")
@@ -25,7 +26,7 @@ if not logger.handlers:
 
     # app.log
     app_handler = RotatingFileHandler(
-        os.path.join(LOG_DIR, "app.log"),
+        str(LOG_DIR / "app.log"),
         maxBytes=1024 * 1024,
         backupCount=5,
         encoding="utf-8"

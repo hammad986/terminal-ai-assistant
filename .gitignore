@@ -1,11 +1,33 @@
+# .gitignore — Sentinel AI
+
+# Environment variables
 .env
 
+# Python caches
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
 
-logs/
-chat_memory/
-exports/
-incident_logs/
+# Runtime data and storage
+storage/*.db
+storage/*.db-wal
+storage/*.db-shm
+!storage/.gitkeep
 
-.vscode/
+crises_store/*.json
+!crises_store/.gitkeep
+
+logs/*.log
+!logs/.gitkeep
+
+exports/*
+!exports/.gitkeep
+
+backups/*
+!backups/.gitkeep
+
+# CLI local token (if any)
+token.json

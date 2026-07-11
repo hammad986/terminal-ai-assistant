@@ -1,0 +1,29 @@
+# render.yaml
+# Sentinel AI - Render Deployment Configuration
+
+services:
+  - type: web
+    name: sentinel-ai
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.app:app --host 0.0.0.0 --port $PORT
+    
+    # Render Free tier doesn't support persistent disks natively.
+    # If upgrading to the Starter tier, this disk will be provisioned automatically
+    # and mounted at /data, keeping your SQLite database and history safe.
+    disk:
+      name: sqlite-data
+      mountPath: /data
+      sizeGB: 1
+
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: DATABASE_URL
+        value: sqlite:////data/assistant.db
+      - key: OPENROUTER_API_KEY
+        sync: false # Set manually in Render Dashboard
+      - key: JWT_SECRET
+        sync: false # Set manually in Render Dashboard
+
+    healthCheckPath: /api/v1/health

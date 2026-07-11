@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Chat — Sentinel AI{% endblock %}
+
+{% block head %}
+<meta name="session-id" content="{{ session_id }}" />
+{% endblock %}
+
+{% block content %}
+<div class="chat-body">
+
+  <!-- ── Message area ──────────────────────────── -->
+  <div class="chat-messages" id="chat-messages">
+    <div class="chat-messages-inner" id="chat-inner">
+      <!-- messages injected by JS -->
+    </div>
+  </div>
+
+  <!-- ── Input bar ─────────────────────────────── -->
+  <div class="chat-input-bar">
+    <div class="chat-input-inner">
+      <textarea
+        id="message-input"
+        rows="1"
+        placeholder="Message Terminal AI…"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="true"
+        aria-label="Message"
+      ></textarea>
+      <button id="send-btn" type="button" aria-label="Send message">&#9650;</button>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  var SESSION_ID = document.querySelector('meta[name="session-id"]').content;
+  var chatInner  = document.getElementById('chat-inner');
+  var messages   = document.getElementById('chat-messages');
+  var input      = document.getElementById('message-input');
+  var sendBtn    = document.getElementById('send-btn');
+
+  // ── Scroll to bottom ─────────────────────────
+  function scrollToBottom() {
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  // ── Append a message bubble ──────────────────
+  function appendMsg(role, text) {
+    var row    = document.createElement('div');
+    row.className = 'msg-row ' + role;
+
+    var lbl    = document.createElement('div');
+    lbl.className = 'msg-role';
+    lbl.textContent = role === 'user' ? 'You' : 'Assistant';
+
+    var bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = text;   // safe — no innerHTML, no markdown parser
+
+    row.appendChild(lbl);
+    row.appendChild(bubble);
+    chatInner.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  // ── Typing indicator ─────────────────────────
+  var typingRow = null;
+  function showTyping() {
+    typingRow = document.createElement('div');
+    typingRow.className = 'msg-row assistant typing';
+    typingRow.id = 'typing-indicator';
+
+    var lbl = document.createElement('div');
+    lbl.className = 'msg-role';
+    lbl.textContent = 'Assistant';
+
+    var bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.innerHTML = '<span class="spinner"></span> Thinking…';
+
+    typingRow.appendChild(lbl);
+    typingRow.appendChild(bubble);
+    chatInner.appendChild(typingRow);
+    scrollToBottom();
+  }
+
+  function removeTyping() {
+    var el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+    typingRow = null;
+  }
+
+  // ── UI lock ──────────────────────────────────
+  function setLocked(locked) {
+    input.disabled  = locked;
+    sendBtn.disabled = locked;
+  }
+
+  // ── Load history from API ────────────────────
+  async function loadHistory() {
+    try {
+      var res = await fetch('/api/v1/history/' + SESSION_ID, { credentials: 'include' });
+      if (res.ok) {
+        var data = await res.json();
+        if (data.messages && data.messages.length > 0) {
+          data.messages.forEach(function(m) { appendMsg(m.role, m.content); });
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Could not load history:', e);
+    }
+    // Default greeting for new sessions
+    appendMsg('assistant', 'Hello! I\u2019m here to listen. How are you feeling today?');
+  }
+
+  // ── Send message ─────────────────────────────
+  async function sendMessage() {
+    var text = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    appendMsg('user', text);
+    showTyping();
+    setLocked(true);
+
+    try {
+      var res = await fetch('/api/v1/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ message: text, session_id: SESSION_ID })
+      });
+
+      removeTyping();
+
+      if (res.status === 401) {
+        window.location.href = '/login?expired=1';
+        return;
+      }
+
+      if (!res.ok) {
+        appendMsg('assistant', 'Something went wrong. Please try again.');
+        return;
+      }
+
+      var data = await res.json();
+      appendMsg('assistant', data.reply);
+
+    } catch (err) {
+      removeTyping();
+      appendMsg('assistant', 'Network error. Please check your connection.');
+    } finally {
+      setLocked(false);
+      input.focus();
+    }
+  }
+
+  // ── Event listeners ──────────────────────────
+  sendBtn.addEventListener('click', sendMessage);
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Auto-resize textarea
+  input.addEventListener('input', function () {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 180) + 'px';
+  });
+
+  // ── Init ─────────────────────────────────────
+  loadHistory();
+  input.focus();
+
+}());
+</script>
+{% endblock %}
