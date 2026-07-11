@@ -56,9 +56,9 @@ COOKIE_MAX_AGE = 60 * 60 * 24  # 24 hours in seconds
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _get_user_from_cookie(request: Request) -> Optional[str]:
+def _get_user_from_cookie(request: Request, db: Session) -> Optional[str]:
     """
-    Read the access_token cookie and return the username if valid, else None.
+    Read the access_token cookie and return the username if valid and exists in DB, else None.
     """
     token = request.cookies.get(COOKIE_NAME)
     if not token:
@@ -66,7 +66,14 @@ def _get_user_from_cookie(request: Request) -> Optional[str]:
     payload = verify_access_token(token)
     if not payload:
         return None
-    return payload.get("sub")
+    username = payload.get("sub")
+    if not username:
+        return None
+    # Verify user actually exists in DB
+    user = db.exec(select(User).where(User.username == username)).first()
+    if not user:
+        return None
+    return username
 
 
 def _set_auth_cookie(response, token: str) -> None:
@@ -91,9 +98,9 @@ def _clear_auth_cookie(response) -> None:
 # ---------------------------------------------------------------------------
 
 @router.get("/", include_in_schema=False)
-def root(request: Request):
+def root(request: Request, db: Session = Depends(get_db)):
     """Redirect root to /chat if authenticated, else /login."""
-    username = _get_user_from_cookie(request)
+    username = _get_user_from_cookie(request, db)
     if username:
         return RedirectResponse(url="/chat", status_code=302)
     return RedirectResponse(url="/login", status_code=302)
@@ -102,9 +109,9 @@ def root(request: Request):
 # -- Login ------------------------------------------------------------------
 
 @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
-def login_page(request: Request):
+def login_page(request: Request, db: Session = Depends(get_db)):
     """Serve the login form. Redirect to /chat if already authenticated."""
-    username = _get_user_from_cookie(request)
+    username = _get_user_from_cookie(request, db)
     if username:
         return RedirectResponse(url="/chat", status_code=302)
 
@@ -220,9 +227,9 @@ def register_submit(
 # -- Chat (protected) -------------------------------------------------------
 
 @router.get("/chat", response_class=HTMLResponse, include_in_schema=False)
-def chat_page(request: Request):
+def chat_page(request: Request, db: Session = Depends(get_db)):
     """Serve the chat interface. Redirect to /login if not authenticated."""
-    username = _get_user_from_cookie(request)
+    username = _get_user_from_cookie(request, db)
     if not username:
         return RedirectResponse(url="/login", status_code=302)
 
@@ -252,7 +259,7 @@ def logout(request: Request):
 @router.get("/incidents", response_class=HTMLResponse, include_in_schema=False)
 def incidents_page(request: Request, db: Session = Depends(get_db)):
     """Serve the crisis detection logs page."""
-    username = _get_user_from_cookie(request)
+    username = _get_user_from_cookie(request, db)
     if not username:
         return RedirectResponse(url="/login", status_code=302)
 
@@ -269,7 +276,7 @@ def incidents_page(request: Request, db: Session = Depends(get_db)):
 @router.get("/export/{session_id}/{export_format}", include_in_schema=False)
 def export_session(session_id: str, export_format: str, request: Request, db: Session = Depends(get_db)):
     """Export a specific session in JSON, TXT, or MD format."""
-    username = _get_user_from_cookie(request)
+    username = _get_user_from_cookie(request, db)
     if not username:
         return RedirectResponse(url="/login", status_code=302)
 
